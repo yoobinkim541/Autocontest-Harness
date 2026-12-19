@@ -13,6 +13,8 @@ data/config.json
 data/profile.md
 data/profile/
 data/submissions.json
+# Notion contest tracker snapshot for `ach pipeline` (docs/pipeline.md).
+data/notion-tracker.json
 data/local-rules.md
 data/persona.md
 data/trash/
