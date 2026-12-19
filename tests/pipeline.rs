@@ -333,3 +333,91 @@ fn tracker_snapshot_accepts_object_or_array_and_rejects_blank_titles() {
     assert_eq!(pipeline::load_tracker(&dir.join("t.json")).unwrap().unwrap().items.len(), 1);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+mod cli {
+    use std::fs;
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Output, Stdio};
+
+    use harness::paths;
+    use harness::registry;
+    use serde_json::Value;
+
+    use super::{entry, gated, moved};
+
+    fn home() -> PathBuf {
+        let root = std::env::temp_dir().join(format!("harness-pipeline-cli-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("harness/prompts")).unwrap();
+        fs::write(root.join(paths::MARKER), "# 실행 지시\n").unwrap();
+        fs::create_dir_all(root.join("data")).unwrap();
+        root
+    }
+
+    fn ach(home: &Path, args: &[&str]) -> Output {
+        Command::new(env!("CARGO_BIN_EXE_ach"))
+            .args(args)
+            .env("ACH_HOME", home)
+            .env_remove("ACH_SESSION")
+            .stdin(Stdio::null())
+            .output()
+            .unwrap()
+    }
+
+    fn json(out: &Output) -> Value {
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        serde_json::from_slice(&out.stdout).unwrap()
+    }
+
+    #[test]
+    fn pipeline_command_is_read_only_and_reads_the_notion_snapshot() {
+        let home = home();
+        let reg = home.join("data/registry.json");
+        registry::write_at(&reg, |r| {
+            for e in [
+                entry("wevity-1", "제3회 우리동네 숏폼 공모전"),
+                moved(
+                    gated(entry("wevity-2", "실행 공모전"), "pass"),
+                    &[("gate_pass", ""), ("routed", ""), ("running", "")],
+                ),
+                moved(entry("wevity-3", "접은 공모전"), &[("skipped", "")]),
+            ] {
+                r.contests.insert(e.id.clone(), e);
+            }
+            Ok(())
+        })
+        .unwrap();
+        let before = fs::read(&reg).unwrap();
+
+        let out = json(&ach(&home, &["--json", "pipeline"]));
+        assert_eq!(out["summary"]["total"], 2, "skipped entries are hidden without --all");
+        assert!(out["notion"].is_null());
+        assert_eq!(out["rows"][0]["stages"].as_array().unwrap().len(), 5);
+
+        fs::write(home.join("data/notion-tracker.json"), r#"{"exported_at": "2026-12-19T15:00+09:00", "items": [{"title": "제3회 우리동네 숏폼 공모전", "status": "제출 완료"}]}"#).unwrap();
+        let out = json(&ach(&home, &["--json", "pipeline", "--status", "conflict"]));
+        assert_eq!(out["notion"]["items"], 1);
+        let ids: Vec<&str> = out["rows"].as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["wevity-1"]);
+
+        let one = json(&ach(&home, &["--json", "pipeline", "--id", "wevity-2"]));
+        assert_eq!(one["row"]["stage"], "produce");
+        assert_eq!(one["row"]["status"], "active");
+        assert_eq!(one["history"].as_array().unwrap().len(), 4);
+
+        let text = ach(&home, &["pipeline", "--all"]);
+        let text = String::from_utf8_lossy(&text.stdout);
+        assert!(text.starts_with("후보 3건"), "{text}");
+        assert!(text.contains("Notion 트래커 스냅샷: 1건 (2026-12-19T15:00+09:00)"), "{text}");
+
+        let missing = ach(&home, &["pipeline", "--notion", home.join("nope.json").to_str().unwrap()]);
+        assert_eq!(missing.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&missing.stderr).contains("파일이 없다"));
+        let unknown = ach(&home, &["pipeline", "--id", "nope-1"]);
+        assert_eq!(unknown.status.code(), Some(1));
+
+        assert_eq!(fs::read(&reg).unwrap(), before, "pipeline never writes the registry");
+        assert!(!home.join("data/submissions.json").exists(), "nor creates the ledger");
+        let _ = fs::remove_dir_all(&home);
+    }
+}

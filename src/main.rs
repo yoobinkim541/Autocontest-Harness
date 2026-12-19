@@ -13,8 +13,8 @@ use harness::error::{Error, Result};
 use harness::ledger;
 use harness::registry::{self, Entry, NewEntry, STATES};
 use harness::{
-    board, budget, clean, collect, config, dedupe, guard, install, launch, profile, route, runners, schedule, sources,
-    text,
+    board, budget, clean, collect, config, dedupe, guard, install, launch, pipeline, profile, route, runners, schedule,
+    sources, text,
 };
 
 const EXIT_DUPLICATE: u8 = 3;
@@ -194,6 +194,24 @@ enum Command {
         note_file: Option<PathBuf>,
         #[arg(long, default_value = "agent")]
         by: String,
+    },
+    /// Where each candidate is: collect → verify → dedupe → produce → submit record (read-only).
+    Pipeline {
+        /// One entry: every stage and its history timeline.
+        #[arg(long)]
+        id: Option<String>,
+        /// Only entries whose current stage is this.
+        #[arg(long, value_parser = pipeline::STAGES.to_vec())]
+        stage: Option<String>,
+        /// Only entries whose current status is this.
+        #[arg(long, value_parser = pipeline::STATUSES.to_vec())]
+        status: Option<String>,
+        /// Include finished entries (closed, rejected, skipped, duplicate).
+        #[arg(long)]
+        all: bool,
+        /// Notion tracker snapshot (default data/notion-tracker.json, skipped when absent).
+        #[arg(long)]
+        notion: Option<PathBuf>,
     },
     /// List contests already submitted (data/submissions.json), or add/import them.
     Submitted {
@@ -757,6 +775,9 @@ fn run(cli: &Cli) -> Result<u8> {
             emit(json_mode, &record, Some(format!("점수 기록: {id} {}", score_line(&record))))?;
             Ok(0)
         }
+        Command::Pipeline { id, stage, status, all, notion } => {
+            pipeline_command(json_mode, id.as_deref(), stage.as_deref(), status.as_deref(), *all, notion.as_deref())
+        }
         Command::Submitted { action } => submitted(json_mode, action.as_ref()),
         Command::Profile { action } => profile_command(json_mode, action),
         Command::Clean { id, all: _, dry_run, purge, force } => {
@@ -1017,6 +1038,41 @@ fn submitted(json_mode: bool, action: Option<&SubmittedAction>) -> Result<u8> {
             emit(json_mode, &report, Some(lines.join("\n")))?;
         }
     }
+    Ok(0)
+}
+
+fn pipeline_command(
+    json_mode: bool,
+    id: Option<&str>,
+    stage: Option<&str>,
+    status: Option<&str>,
+    all: bool,
+    notion: Option<&std::path::Path>,
+) -> Result<u8> {
+    let tracker = match notion {
+        // An explicit path must exist; the default one is optional.
+        Some(path) => {
+            Some(pipeline::load_tracker(path)?.ok_or_else(|| Error(format!("{}: 파일이 없다", path.display())))?)
+        }
+        None => pipeline::load_tracker(&pipeline::tracker_path())?,
+    };
+    let ledger = pipeline::load_ledger()?;
+    let reg = registry::read(|reg| Ok(reg.clone()))?;
+    let now = text::now();
+    if let Some(id) = id {
+        let entry = reg.get(id)?;
+        let row = pipeline::row(entry, &ledger, tracker.as_ref(), &now);
+        let events = pipeline::timeline(entry);
+        let text = pipeline::render_one(&row, &events);
+        emit(json_mode, &json!({"row": row, "history": events}), Some(text))?;
+        return Ok(0);
+    }
+    let filter = pipeline::Filter { stage, status, all };
+    let rows = pipeline::rows(&reg, &ledger, tracker.as_ref(), &now, &filter);
+    let summary = pipeline::summarize(&rows);
+    let text = pipeline::render_list(&rows, &summary, tracker.as_ref());
+    let notion_info = tracker.as_ref().map(|t| json!({"items": t.items.len(), "exported_at": t.exported_at}));
+    emit(json_mode, &json!({"summary": summary, "notion": notion_info, "rows": rows}), Some(text))?;
     Ok(0)
 }
 
