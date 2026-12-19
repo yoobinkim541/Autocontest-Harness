@@ -29,6 +29,7 @@ pub mod contestkorea;
 pub mod dacon;
 pub mod detizen;
 pub mod devpost;
+pub mod fruitsbasket;
 pub mod kaggle;
 pub mod linkareer;
 pub mod thinkcontest;
@@ -64,7 +65,8 @@ macro_rules! sources {
 }
 
 /// Korean aggregators first, then data/AI competition platforms, then international.
-/// Not included: campusmon (robots.txt `Disallow: /`), AIConnect (shut down 2026-07-31).
+/// Not included: campusmon (robots.txt `Disallow: /`), AIConnect (shut down 2026-07-31); fruitsbasket is
+/// collected but goes through [`crate::verify`] (held as an unverified candidate until confirmed).
 pub static SOURCES: &[Source] = sources![
     linkareer,
     wevity,
@@ -74,6 +76,7 @@ pub static SOURCES: &[Source] = sources![
     detizen,
     campuspick,
     allforyoung,
+    fruitsbasket,
     dacon,
     devpost,
     kaggle,

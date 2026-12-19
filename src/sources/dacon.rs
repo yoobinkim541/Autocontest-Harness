@@ -1,5 +1,9 @@
-//! DACON competitions. The `/competitions` page embeds every official card in `window.__NUXT__`;
-//! new competitions open the detail API for the registration / leaderboard submission deadlines.
+//! DACON competitions. The `/competitions` page loads its cards from the JSON list API
+//! (`app.dacon.io/api/v1/competition/list`, 15 per page) and embeds the first page in
+//! `window.__NUXT__`; the open (non-official) competitions have their own list API
+//! (`newapi.dacon.io/competition/list?is_official=0`). The list APIs are read first and the
+//! server-rendered `window.__NUXT__` is kept as a fallback. New competitions open the detail API for
+//! the registration / leaderboard submission deadlines.
 //!
 //! `period_end` (contest end) can be later than registration or submission closing, so `deadline` is
 //! the earliest of those found in the schedule text or timeline. The API `submission_end` sometimes keeps
@@ -18,16 +22,21 @@ use crate::{http, text};
 
 pub const NAME: &str = "dacon";
 const LIST_URL: &str = "https://dacon.io/competitions";
+const LIST_API: &str = "https://app.dacon.io/api/v1/competition/list";
+const OPEN_API: &str = "https://newapi.dacon.io/competition/list?is_official=0";
+const PAGE_SIZE: usize = 15;
 
 use super::common::re;
 
 static URL_KEY: LazyLock<Regex> = LazyLock::new(|| re(r"^/(?:en/)?competitions/(?:official|open)/(\d+)(?:/|$)"));
-static NUXT: LazyLock<Regex> =
-    LazyLock::new(|| re(r"(?s)window\.__NUXT__=\(function\(([^)]*)\)\{return (.*)\}\((.*?)\)\);?\s*</script>"));
+static NUXT: LazyLock<Regex> = LazyLock::new(|| {
+    re(r"(?s)window\.__NUXT__\s*=\s*\(function\s*\(([^)]*)\)\s*\{\s*return\s+(.*)\}\((.*?)\)\)\s*;?\s*</script>")
+});
+static NUXT_JSON: LazyLock<Regex> = LazyLock::new(|| re(r"(?s)window\.__NUXT__\s*=\s*(\{.*?\})\s*;?\s*</script>"));
 static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
     re(r#"^(?:"(?:[^"\\]|\\.)*"|[A-Za-z_$][\w$]*|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[\[\]{}(),:]|\s+)"#)
 });
-static VOID: LazyLock<Regex> = LazyLock::new(|| re(r"\bvoid 0\b"));
+static VOID: LazyLock<Regex> = LazyLock::new(|| re(r"\bvoid\s+0\b"));
 static KST_TIME: LazyLock<Regex> = LazyLock::new(|| re(r"^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)"));
 static BLOCK_TAG: LazyLock<Regex> = LazyLock::new(|| re(r"<(?:p|li|br|h\d)[^>]*>"));
 static SCHEDULE_LABEL: LazyLock<Regex> =
@@ -54,6 +63,8 @@ pub fn url_key(url: &str) -> Option<String> {
 
 /// Turn the JS object literal Nuxt emits (bare keys, function-argument names as values) into JSON.
 fn js_to_json(source: &str, env: &Map<String, Value>) -> Result<Value> {
+    let replaced = VOID.replace_all(source, "null");
+    let source: &str = replaced.as_ref();
     let mut tokens = Vec::new();
     let mut pos = 0;
     while pos < source.len() {
@@ -74,6 +85,8 @@ fn js_to_json(source: &str, env: &Map<String, Value>) -> Result<Value> {
             let is_key = tokens.get(i + 1) == Some(&":") && (i == 0 || matches!(tokens[i - 1], "{" | ","));
             if is_key {
                 out.push_str(&serde_json::to_string(token)?);
+            } else if *token == "undefined" {
+                out.push_str("null");
             } else if matches!(*token, "true" | "false" | "null") {
                 out.push_str(token);
             } else if let Some(value) = env.get(*token) {
@@ -98,30 +111,38 @@ fn str_field<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
     value.get(key).and_then(Value::as_str)
 }
 
-/// Every official competition card on the list page (past ones included); `deadline` is the contest end.
-pub fn parse_list(page_html: &str) -> Result<Vec<Item>> {
-    let Some(nuxt) = NUXT.captures(page_html) else {
-        return Err(Error::msg("데이콘 목록 데이터(window.__NUXT__)를 찾지 못했다"));
-    };
-    let names: Vec<&str> = nuxt[1].split(',').collect();
-    let args: Vec<Value> = serde_json::from_str(&format!("[{}]", VOID.replace_all(&nuxt[3], "null")))?;
-    if names.len() != args.len() {
-        return Err(Error::msg("데이콘 __NUXT__ 인자 수가 맞지 않는다"));
-    }
-    let env: Map<String, Value> = names.into_iter().map(String::from).zip(args).collect();
-    let data = js_to_json(&nuxt[2], &env)?;
-    let cards = data["data"]
-        .as_array()
-        .and_then(|list| list.iter().find_map(|d| d.as_object().and_then(|d| d.get("compData"))))
-        .ok_or_else(|| Error::msg("데이콘 __NUXT__에 compData가 없다"))?;
+/// Build rows from list cards: the NUXT `compData` and both JSON list APIs share this shape.
+/// `official_default` picks `/competitions/official/<id>` when a card has no `is_official` field.
+fn parse_cards(cards: &[Value], official_default: bool) -> Vec<Item> {
     let mut rows = Vec::new();
-    for card in cards.as_array().map(Vec::as_slice).unwrap_or_default() {
+    for card in cards {
         let cpt_id = common::js(card, "cpt_id");
+        if cpt_id.is_empty() {
+            continue;
+        }
+        let official = card
+            .get("is_official")
+            .and_then(|v| v.as_i64().or_else(|| v.as_bool().map(|flag| if flag { 1 } else { 0 })))
+            .map_or(official_default, |flag| flag != 0);
         let prize = common::js(card, "prize_info");
+        let prize = prize.trim();
+        let prize = if prize == "0" { "" } else { prize };
+        let practice = !common::js(card, "practice").is_empty();
+        let mut note_parts: Vec<String> = Vec::new();
+        if practice {
+            note_parts.push("연습 대회".to_string());
+        }
+        if !prize.is_empty() {
+            note_parts.push(format!("상금: {prize}"));
+        }
+        let note = note_parts.join(" / ");
         rows.push(Item {
             entry_id: format!("{NAME}-{cpt_id}"),
             title: common::line(card["name"].as_str().unwrap_or("")),
-            url: format!("https://dacon.io/competitions/official/{cpt_id}/overview"),
+            url: format!(
+                "https://dacon.io/competitions/{}/{cpt_id}/overview",
+                if official { "official" } else { "open" }
+            ),
             organizer: common::line(&common::js(card, "sponsor")),
             deadline: kst(str_field(card, "period_end")),
             categories: common::js(card, "keyword")
@@ -130,11 +151,56 @@ pub fn parse_list(page_html: &str) -> Result<Vec<Item>> {
                 .filter(|k| !k.is_empty())
                 .map(String::from)
                 .collect(),
-            note: Some(if prize.is_empty() { String::new() } else { format!("상금: {prize}") }),
+            note: (!note.is_empty()).then_some(note),
             alt_url: None,
         });
     }
-    Ok(rows)
+    rows
+}
+
+fn comp_data(data: &Value) -> Option<&[Value]> {
+    data["data"].as_array()?.iter().find_map(|d| d.get("compData")).and_then(Value::as_array).map(Vec::as_slice)
+}
+
+/// Rows from one of DACON's JSON list APIs (`{"message":"ok","data":[...]}` or a bare array).
+pub fn parse_api(payload: &Value, official_default: bool) -> Result<Vec<Item>> {
+    let Some(cards) = payload["data"].as_array().or_else(|| payload.as_array()) else {
+        let shown: String = payload.to_string().chars().take(100).collect();
+        return Err(Error(format!("데이콘 목록 API 응답 형식이 바뀌었다: {shown}")));
+    };
+    Ok(parse_cards(cards, official_default))
+}
+
+/// Every card on the `/competitions` page's `window.__NUXT__` (past ones included); `deadline` is the
+/// contest end. Kept as a fallback for when the list APIs cannot be read.
+pub fn parse_list(page_html: &str) -> Result<Vec<Item>> {
+    let mut found = false;
+    for nuxt in NUXT.captures_iter(page_html) {
+        found = true;
+        let names: Vec<&str> = nuxt[1].split(',').map(str::trim).filter(|name| !name.is_empty()).collect();
+        let args: Vec<Value> = serde_json::from_str(&format!("[{}]", VOID.replace_all(&nuxt[3], "null")))?;
+        if names.len() != args.len() {
+            return Err(Error::msg("데이콘 __NUXT__ 인자 수가 맞지 않는다"));
+        }
+        let env: Map<String, Value> = names.into_iter().map(String::from).zip(args).collect();
+        let data = js_to_json(&nuxt[2], &env)?;
+        if let Some(cards) = comp_data(&data) {
+            return Ok(parse_cards(cards, true));
+        }
+    }
+    for nuxt in NUXT_JSON.captures_iter(page_html) {
+        found = true;
+        if let Ok(data) = serde_json::from_str::<Value>(&nuxt[1])
+            && let Some(cards) = comp_data(&data)
+        {
+            return Ok(parse_cards(cards, true));
+        }
+    }
+    if found {
+        Err(Error::msg("데이콘 __NUXT__에 compData가 없다"))
+    } else {
+        Err(Error::msg("데이콘 목록 데이터(window.__NUXT__)를 찾지 못했다"))
+    }
 }
 
 /// Date and time at the start of `2026년 09월 29일(화) 10:00`, `2026.08.17 (월) 오후 11시 59분`, `2026년 7월 5일(일)`.
@@ -237,13 +303,17 @@ pub fn parse_detail(payload: &Value) -> Result<Detail> {
         }
         _ => None,
     };
+    let prize = common::js(cpt, "prize_info").trim().to_string();
+    let prize = if prize == "0" { String::new() } else { prize };
     Ok(Detail {
         registration_end: registration,
         submission_end: submission,
         api_submission_end,
         period_end,
-        merge_deadline: kst(str_field(cpt, "merge_deadline")),
-        prize: common::js(cpt, "prize_info").trim().to_string(),
+        // A stale value from an earlier edition of a recurring contest (before it starts) is dropped.
+        merge_deadline: kst(str_field(cpt, "merge_deadline"))
+            .filter(|merge| period_start.as_ref().is_none_or(|start| merge >= start)),
+        prize,
         sponsor: common::js(cpt, "sponsor").trim().to_string(),
     })
 }
@@ -280,22 +350,66 @@ pub fn apply_detail(row: &mut Item, payload: Value) -> Result<()> {
     let detail = parse_detail(&payload)?;
     let (deadline, note) = summarize(&detail);
     row.deadline = deadline.or(row.deadline.take());
-    row.note = Some(note);
+    let practice = row.note.as_deref().is_some_and(|note| note.contains("연습 대회"));
+    row.note = Some(match (practice, note.is_empty()) {
+        (true, true) => "연습 대회".to_string(),
+        (true, false) if !note.contains("연습 대회") => format!("연습 대회 / {note}"),
+        _ => note,
+    });
     if row.organizer.is_empty() {
         row.organizer = common::line(&detail.sponsor);
     }
     Ok(())
 }
 
-/// The single list page (DACON does not paginate) minus finished contests; only new ones open the detail API.
-pub fn collect(_pages: u32, known: &HashSet<String>) -> Result<Vec<Item>> {
+/// Cards from the list APIs: `pages` pages of the official list (15 each) plus the open
+/// (non-official, practice) competitions, which have their own endpoint. Read errors give way to the
+/// page fallback in [`collect`].
+fn api_rows(pages: u32) -> Vec<Item> {
+    let mut rows = Vec::new();
+    for page in 0..pages.max(1) {
+        let url = format!("{LIST_API}?offset={page}&range=");
+        let Ok(payload) =
+            http::Request { url: &url, headers: &[("Accept", "application/json")], body: None, agent: None }.json()
+        else {
+            break;
+        };
+        let Ok(page_rows) = parse_api(&payload, true) else { break };
+        let full = page_rows.len() >= PAGE_SIZE;
+        rows.extend(page_rows);
+        if !full {
+            break;
+        }
+        common::pause();
+    }
+    common::pause();
+    let open_payload =
+        http::Request { url: OPEN_API, headers: &[("Accept", "application/json")], body: None, agent: None }.json();
+    if let Ok(payload) = open_payload
+        && let Ok(open_rows) = parse_api(&payload, false)
+    {
+        rows.extend(open_rows);
+    }
+    rows
+}
+
+/// Open competitions from the list APIs, falling back to the `/competitions` page's
+/// `window.__NUXT__` when the APIs give nothing; only new ones open the detail API.
+pub fn collect(pages: u32, known: &HashSet<String>) -> Result<Vec<Item>> {
     let now = text::now();
-    let rows = parse_list(&http::get(LIST_URL)?)?;
+    let mut rows = api_rows(pages);
+    if rows.is_empty() {
+        rows = parse_list(&http::get(LIST_URL)?)?;
+    }
     if rows.is_empty() {
         return Err(Error::msg("데이콘 목록이 비었다"));
     }
+    let mut seen = HashSet::new();
     let mut items = Vec::new();
     for mut row in rows {
+        if !seen.insert(row.entry_id.clone()) {
+            continue;
+        }
         if row.deadline.as_ref().is_some_and(|d| *d < now) {
             continue;
         }
@@ -313,4 +427,61 @@ pub fn collect(_pages: u32, known: &HashSet<String>) -> Result<Vec<Item>> {
         items.push(row);
     }
     Ok(items)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nuxt_function_with_whitespace_and_void_zero_parses() {
+        let html = r#"<html><body><script>window.__NUXT__ = (function(a){return {layout:"default",data:[{compData:[{cpt_id:7,name:"테스트 공모전",keyword:"AI | 영상",prize_info:"100만 원",sponsor:"주최",period_end:"2026-12-31 10:00:00",practice:a}]}]}}(void 0));</script></body></html>"#;
+        let rows = parse_list(html).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].entry_id, "dacon-7");
+        assert_eq!(rows[0].title, "테스트 공모전");
+        assert_eq!(rows[0].url, "https://dacon.io/competitions/official/7/overview");
+        assert_eq!(rows[0].deadline.as_deref(), Some("2026-12-31T10:00+09:00"));
+        assert_eq!(rows[0].categories, ["AI", "영상"]);
+        assert_eq!(rows[0].note.as_deref(), Some("상금: 100만 원"));
+    }
+
+    #[test]
+    fn api_list_reads_official_and_open_competitions() {
+        let payload = serde_json::json!({"message": "ok", "data": [
+            {"cpt_id": 236771, "name": "항만 문제해결을 위한 AI 기술 공모전", "keyword": "알고리즘 | 코드 제출 평가", "prize_info": "950 만원", "sponsor": "", "period_end": "2026-11-02 10:00:00"},
+            {"cpt_id": 235536, "is_official": 0, "name": "영화 관객수 예측 경진대회", "keyword": "정형  | 알고리즘 | 중급", "prize_info": "교육", "sponsor": "", "practice": 1, "period_end": "2026-12-31 23:59:59"}
+        ]});
+        let rows = parse_api(&payload, true).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].url, "https://dacon.io/competitions/official/236771/overview");
+        assert_eq!(rows[1].url, "https://dacon.io/competitions/open/235536/overview");
+        assert_eq!(rows[1].categories, ["정형", "알고리즘", "중급"]);
+        assert_eq!(rows[1].note.as_deref(), Some("연습 대회 / 상금: 교육"));
+        assert_eq!(rows[1].deadline.as_deref(), Some("2026-12-31T23:59+09:00"));
+        assert!(parse_api(&serde_json::json!({"message": "error", "status": 0}), true).is_err());
+    }
+
+    #[test]
+    fn detail_drops_stale_merge_deadline_and_zero_prize() {
+        let payload = serde_json::json!({"data": [{
+            "period_start": "2026-12-01 00:00:00", "period_end": "2026-12-31 23:59:59",
+            "merge_deadline": "2022-02-28 23:59:59", "prize_info": "0",
+            "schedule": "<h2>해당 대회는 항상 참여 가능한 대회 입니다.</h2>",
+            "time_line_data": "[{\"2022-02-01\":\"대회 시작\"}]"
+        }]});
+        let detail = parse_detail(&payload).unwrap();
+        assert_eq!(detail.merge_deadline, None);
+        assert_eq!(detail.prize, "");
+        assert_eq!(summarize(&detail).0.as_deref(), Some("2026-12-31T23:59+09:00"));
+    }
+
+    #[test]
+    fn plain_json_nuxt_payload_is_accepted() {
+        let html = r#"<script>window.__NUXT__={"layout":"default","data":[{"compData":[{"cpt_id":9,"name":"JSON 공모전","keyword":"AI","prize_info":"","sponsor":"주최","period_end":"2026-12-01 10:00:00"}]}]};</script>"#;
+        let rows = parse_list(html).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].title, "JSON 공모전");
+        assert_eq!(rows[0].note, None);
+    }
 }

@@ -1,0 +1,34 @@
+{
+ "message": "ok",
+ "data": [
+  {
+   "cpt_id": 235536,
+   "is_official": 0,
+   "name": "영화 관객수 예측 경진대회",
+   "keyword": "정형  | 알고리즘 | 중급",
+   "prize_info": "교육",
+   "prize": "0",
+   "sponsor": "",
+   "period_start": "2026-12-01 00:00:00",
+   "period_end": "2026-12-31 23:59:59",
+   "practice": 1,
+   "is_landing_cpt": 0,
+   "model_type": 0
+  },
+  {
+   "cpt_id": 235538,
+   "is_official": 0,
+   "name": "FIFA 선수 이적료 예측 경진대회",
+   "keyword": "정형 | 알고리즘 | 중급",
+   "prize_info": "교육",
+   "prize": "0",
+   "sponsor": "",
+   "period_start": "2026-12-01 00:00:00",
+   "period_end": "2026-12-31 23:59:59",
+   "practice": 1,
+   "is_landing_cpt": 0,
+   "model_type": 0
+  }
+ ],
+ "status": 1
+}

@@ -25,6 +25,30 @@ fn list_without_nuxt_data_raises() {
 }
 
 #[test]
+fn api_lists_parse_official_page_and_open_practice() {
+    let payload: Value = serde_json::from_str(&fixture("dacon_api_list.json")).unwrap();
+    let rows = dacon::parse_api(&payload, true).unwrap();
+    assert_eq!(rows.len(), 15);
+    let first = &rows[0];
+    assert_eq!(first.entry_id, "dacon-236771");
+    assert_eq!(first.title, "항만 문제해결을 위한 AI 기술 공모전");
+    assert_eq!(first.url, "https://dacon.io/competitions/official/236771/overview");
+    assert_eq!(first.deadline.as_deref(), Some("2026-11-02T10:00+09:00"));
+    assert_eq!(first.categories, ["알고리즘", "코드 제출 평가", "개체 매칭", "해운물류"]);
+    assert_eq!(first.note.as_deref(), Some("상금: 950 만원"));
+
+    let open: Value = serde_json::from_str(&fixture("dacon_open_list.json")).unwrap();
+    let open_rows = dacon::parse_api(&open, false).unwrap();
+    assert_eq!(open_rows.len(), 2);
+    assert_eq!(open_rows[0].entry_id, "dacon-235536");
+    assert_eq!(open_rows[0].title, "영화 관객수 예측 경진대회");
+    assert_eq!(open_rows[0].url, "https://dacon.io/competitions/open/235536/overview");
+    assert_eq!(open_rows[0].deadline.as_deref(), Some("2026-12-31T23:59+09:00"));
+    assert_eq!(open_rows[0].note.as_deref(), Some("연습 대회 / 상금: 교육"));
+    assert!(dacon::parse_api(&json!({"message": "error", "status": 0}), true).is_err());
+}
+
+#[test]
 fn detail_takes_earliest_participation_or_submission_deadline() {
     let payload: Value = serde_json::from_str(&fixture("dacon_detail.json")).unwrap();
     let detail = dacon::parse_detail(&payload).unwrap();

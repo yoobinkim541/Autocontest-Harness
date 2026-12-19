@@ -11,7 +11,7 @@
   → 제출 승인(awaiting_approval, 사용자) → 제출 기록(submit, 제출 기록부에도 기록) → 정리(clean: 세션 닫기·로컬 폴더 휴지통) → 종료(close)
 ```
 
-- 수집: `ach collect`가 모음 사이트 11곳(6절 수집 출처)의 목록을 읽어 `discovered` 항목을 만들고, 사이트 간 중복은 자동으로 합친다. ContestScout 에이전트는 이 11곳을 빼고, 모음 사이트에 없는 공고(정부·지자체·공공기관 누리집, 학회, 기업 자체 공모, 해외 기관)를 웹 검색으로 찾아 JSON 파일에 적고 `ach add --from-file`로 넣는다.
+- 수집: `ach collect`가 모음 사이트 12곳(6절 수집 출처)의 목록을 읽어 `discovered` 항목을 만들고, 사이트 간 중복은 자동으로 합친다. 신뢰도가 낮은 출처(`fruitsbasket`)의 미검증 항목은 `hold`에 `[미검증 후보]`로 둔다. ContestScout 에이전트는 이 12곳을 빼고, 모음 사이트에 없는 공고(정부·지자체·공공기관 누리집, 학회, 기업 자체 공모, 해외 기관)를 웹 검색으로 찾아 JSON 파일에 적고 `ach add --from-file`로 넣는다.
 - 게이트: ContestGate 에이전트가 공식 원문을 읽고 참가 자격·제약·제출물·심사기준을 구조화하고, 유형과 레벨(5절)을 매겨 `ach gate`로 기록한다. 자격은 `ach profile eligibility --json`(14절)과 대조하고, 제출 기록부(13절)에 있는 공모전은 `duplicate`로 돌린다.
 - 라우팅: `ach route`가 공모전 폴더, 설정 `github_org`의 private 저장소(GitHub Actions 없음), 설정 `workspace`의 작업 공간(10절), `CONTEST.md`를 만든다.
 - 실행: `ach launch`가 설정 `runner`의 러너를 설정 `workspace`의 작업 환경에서 공모전 폴더를 작업 디렉터리로 띄우고, 레벨에 맞는 실행 지시문(`harness/prompts/launch.md` + `level_<n>.md`)을 보낸다. 동시 실행 수와 메모리 예산(5절) 안에서만 띄운다.
@@ -66,7 +66,7 @@
 | `id` | 문자열 | 출처 기반 고정 id `<출처>-<출처 고유 id>`. 예: `linkareer-354786`, `wevity-111674`, `dacon-236500`, `manual-<slug>` |
 | `title`, `organizer`, `url` | 문자열 | 공고 제목, 주최, 대표 URL. 제목과 주최는 한 줄로 정규화한다(제어·보이지 않는 문자 제거, 공백 압축) |
 | `alt_urls` | 문자열 배열 | 같은 공모전의 다른 출처 URL(사이트 간 중복을 합친 URL 포함) |
-| `source` | 문자열 | 수집 출처 `linkareer`, `wevity`, `thinkcontest`, `allcon`, `contestkorea`, `detizen`, `campuspick`, `allforyoung`, `dacon`, `devpost`, `kaggle` 또는 `scout`, `manual`, `legacy`(예전 목록에서 옮겨 온 항목. 하네스 밖에서 진행하므로 실행 상한에 세지 않는다) |
+| `source` | 문자열 | 수집 출처 `linkareer`, `wevity`, `thinkcontest`, `allcon`, `contestkorea`, `detizen`, `campuspick`, `allforyoung`, `fruitsbasket`, `dacon`, `devpost`, `kaggle` 또는 `scout`, `manual`, `legacy`(예전 목록에서 옮겨 온 항목. 하네스 밖에서 진행하므로 실행 상한에 세지 않는다) |
 | `deadline` | ISO 8601(`+09:00`) 또는 `null` | 접수 마감 |
 | `categories` | 문자열 배열 | 출처가 준 분야 |
 | `discovered_at` | ISO 8601 | 처음 등록한 시각 |
@@ -95,12 +95,14 @@ gate_pass  → routed → running → awaiting_approval → submitted → closed
 running    → plan_review(레벨 5 계획 검수 대기)
 plan_review → running(`ach approve`만) | skipped
 어느 상태든 → skipped(사용자가 하지 않기로 함) | duplicate(이미 다룬 공모전)
-hold       → gate_pass | rejected (원문 확인·사용자 답변 후)
+hold       → discovered(독립 출처 확인) | gate_pass | rejected (원문 확인·사용자 답변 후)
 running    ↔ awaiting_approval (승인 대기 중 수정 요청이 오면 running으로 돌아간다)
 skipped | duplicate → discovered (판정을 바로잡아 다시 게이트할 때)
 ```
 
 허용 전이의 정본은 `src/registry.rs`의 `allowed()`다. `running`과 `plan_review`가 실행 상한(5절)에 세는 진행 중 상태다. `closed`에는 `note`로 결과(`won`, `lost`, `ended`, `withdrawn`)를 남긴다. 보드(`BOARD.md`)의 절 제목은 "제출 승인 대기"(`awaiting_approval`), "레벨 5 계획 검수 대기"(`plan_review`), "진행 중"(`running`) 순으로 이어진다. 진행 중·승인 대기 행의 유형·레벨 칸에는 최근 점수 `총점/목표`가 붙는다(예: `idea / L2 · 88/90`, 15절).
+
+미검증 후보(저신뢰 출처): `source`가 `fruitsbasket`인 항목은 공식 공고 원문 URL이 특정되지 않거나 공식 홈페이지가 도메인 루트 수준(예: `https://www.samsung.com/sec`)이면 수집 때 `hold`로 두고 history note에 `[미검증 후보]`를 남긴다(게이트 대기열·라우팅·자동 제작·제출로 넘기지 않는다). 이후 공식 원문이 특정되거나 독립 출처 2곳 이상으로 교차 확인되면(`src/verify.rs`) `ach gate`의 `pass`가 허용된다. 같은 공모전을 다른 신뢰 출처가 수집하면 `ach collect`가 `hold → discovered`로 되돌린다.
 
 레벨 5 규칙:
 
@@ -307,6 +309,7 @@ skipped | duplicate → discovered (판정을 바로잡아 다시 게이트할 �
 | `detizen` | 대티즌 |
 | `campuspick` | 캠퍼스픽 |
 | `allforyoung` | 요즘것들 |
+| `fruitsbasket` | 후르츠바스켓(신뢰도 낮음 · 게이트 검증 필요) |
 | `dacon` | 데이콘 |
 | `devpost` | Devpost(온라인 해커톤만) |
 | `kaggle` | Kaggle |
@@ -317,6 +320,7 @@ skipped | duplicate → discovered (판정을 바로잡아 다시 게이트할 �
 
 수집 규칙:
 
+- 저신뢰 출처(`fruitsbasket`)의 새 항목은 공식 공고 원문 URL이 특정되지 않거나 공식 홈페이지가 도메인 루트 수준이면 `hold`로 넣고 note에 `[미검증 후보]`를 붙인다. 공식 원문이거나 독립 출처 2곳 이상 교차 확인되기 전에는 게이트 `pass`(나아가 라우팅·자동 제작·제출)가 허용되지 않는다(4절, 7절, `src/verify.rs`).
 - 상세 페이지를 읽지 못해도 그 출처를 버리지 않는다. 목록 행을 남기고(마감은 목록 값 또는 없음) note `상세 실패: <오류>`를 붙여 게이트가 다시 확인하게 한다.
 - 같은 사이트의 공고끼리는 제목으로 합치지 않는다(같은 사이트에서 id가 다르면 다른 공모전이다). URL이 같으면 합친다.
 - 제목 유사도(사이트 간 병합과 `dedupe-check`): 남은 숫자 토큰이 다르면(ARC-AGI-2와 ARC-AGI-3, Track 1과 Track 2) 비슷하지 않다. 한쪽에만 있는 숫자(상금 액수), 연도, 회차는 일치를 가르지 않는다.
@@ -334,6 +338,7 @@ ContestGate가 쓰고 `ach gate`가 읽는다.
   "decision": "pass | fail | hold",
   "checked_at": "2026-10-15T12:00+09:00",
   "official_url": "공식 공고 원문 URL",
+  "cross_verified": ["독립 출처 URL 1", "독립 출처 URL 2"],
   "title": "공식 명칭",
   "folder": "영문 폴더 이름 제안(영문·숫자·하이픈, 예: City-Shorts-2026). 없으면 하네스 id를 쓴다",
   "organizer": "주최/주관",
@@ -353,11 +358,13 @@ ContestGate가 쓰고 `ach gate`가 읽는다.
 
 `level`은 정수 1~5다(5절). `pass`에는 `deliverables`나 `criteria`가 있어야 한다. `deadline`은 `YYYY-MM-DD`(`T23:59+09:00`으로 저장) 또는 `YYYY-MM-DDTHH:MM[:SS]+09:00`이다. `24:00`은 23:59로 읽고 `+09:00` 밖의 오프셋은 거절한다(`add --deadline`, `submitted add --date`와 같은 파서). `official_url`을 쓰면 `http://` 또는 `https://` 주소여야 한다. `title`과 `organizer`는 한 줄로 정규화한다(제어·보이지 않는 문자 제거, 공백 압축). `reasons`와 `questions`는 "참가자"를 주어로 하는 중립적인 보고서체로 쓴다. `fail` 사유 예: 지역·소속 한정, 팀 필수, 참가비, 현장 촬영·오프라인 필수, 생성형 AI 금지, 본인 경험 서술이 필수인데 대신 쓸 수 없음, 마감 경과. 이미 제출한 공모전(`dedupe-check`의 `kind: submitted`)은 게이트하지 않고 `duplicate`로 옮긴다(note `이미 제출함: <제목, 날짜>`).
 
+저신뢰 출처(`source: fruitsbasket`)의 `pass`는 `official_url`이 도메인 루트 수준(`/`, `/sec`, `/index.do` 등)이거나 없으면 거절한다. `official_url`이 특정 공고 원문이거나, 항목 URL·`alt_urls`·`cross_verified`에서 서로 다른 호스트의 특정 URL이 2곳 이상이면 통과한다(예: `https://www.samsung.com/sec`만 있으면 거절). 확인 전에는 `decision: hold`로 두고 `reasons`에 `[미검증 후보]`를 적는다.
+
 ## 8. 에이전트
 
 | 에이전트 | 역할 | 쓰는 레벨 | 모델 역할 | 쓰기 권한 |
 |---|---|---|---|---|
-| `ContestScout` | 수집 출처 11곳 밖(정부·지자체·공공기관 누리집, 학회, 기업 자체 공모, 해외 기관)에서 새 공모전을 찾아 `ach dedupe-check` 후 `ach add` | — | `@task` | CLI 호출만 |
+| `ContestScout` | 수집 출처 12곳 밖(정부·지자체·공공기관 누리집, 학회, 기업 자체 공모, 해외 기관)에서 새 공모전을 찾아 `ach dedupe-check` 후 `ach add` | — | `@task` | CLI 호출만 |
 | `ContestGate` | 공식 원문·첨부를 읽고 7절 형식의 `gate.json`(유형·레벨 포함)을 써서 `ach gate` 호출. 참가 자격은 `ach profile eligibility --json`만 읽어 대조한다(개인 식별 값은 읽지 않는다). `dedupe-check`에 `kind: submitted`가 나오면 게이트하지 않고 `duplicate`(note `이미 제출함: <제목, 날짜>`) | — | `@task` | `gate.json` 한 파일과 CLI |
 | `ContestHQ` | SPEC·PLAN·TASKS를 쓰고 워커 웨이브를 지휘, 체크포인트마다 Judge. 레벨 5는 `plan_review` 관문을 지킨다 | 3~5 | `@plan` | 공모전 폴더 |
 | `DomainResearcher` | 정책·통계·보도·이전 수상작 등 논문 밖 근거를 인용과 함께 모은다 | 2~5 | `@DomainResearcher`(없으면 `@task`) | 없음(결과 반환) |

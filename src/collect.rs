@@ -154,6 +154,14 @@ pub fn collect_from(
                         target.alt_urls.push(url.to_string());
                     }
                 }
+                // A trusted source listing the same contest confirms a held low-trust candidate.
+                if target.state == "hold"
+                    && crate::verify::is_low_trust(&target.source)
+                    && !crate::verify::is_low_trust(item_source)
+                {
+                    let note = format!("독립 출처 확인({}): {}", item_source, item.url);
+                    transition(target, "discovered", "ach collect", &note)?;
+                }
                 report.merged.push(json!({"id": target_id, "from": item.entry_id}));
                 continue;
             }
@@ -187,6 +195,25 @@ pub fn collect_from(
                 transition(&mut entry, "duplicate", "ach collect", &note)?;
                 report.duplicates.push(entry.id.clone());
             } else {
+                // A low-trust listing without a specific official notice or a second source waits as
+                // an unverified candidate (held, not queued for the gate or auto production).
+                if crate::verify::is_low_trust(item_source) {
+                    let official = entry
+                        .alt_urls
+                        .iter()
+                        .find(|url| crate::verify::is_specific_notice(url.as_str()))
+                        .map(String::as_str);
+                    let urls: Vec<&str> =
+                        std::iter::once(entry.url.as_str()).chain(entry.alt_urls.iter().map(String::as_str)).collect();
+                    let unverified = !crate::verify::gate_block(item_source, official, &urls).is_empty();
+                    if unverified {
+                        let note = format!(
+                            "{} 공식 공고 원문 미확인 — 공식 원문 또는 독립 출처 2곳 이상 교차 확인 전에는 확정 등록·제작·제출하지 않는다",
+                            crate::verify::UNVERIFIED
+                        );
+                        transition(&mut entry, "hold", "ach collect", &note)?;
+                    }
+                }
                 report.added.push(entry.id.clone());
             }
             reg.contests.insert(entry.id.clone(), entry);

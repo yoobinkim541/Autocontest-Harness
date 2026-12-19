@@ -91,7 +91,8 @@ bin/ach peek wevity-111674                   # 세션 화면이나 로그의 끝
 | `detizen` | 대티즌 | API | 사이트의 공개 publishable key로 Supabase REST를 읽는다 |
 | `campuspick` | 캠퍼스픽 | API + HTML | 내부 목록 API와 새 항목 상세의 `__INITIAL_STATE__` |
 | `allforyoung` | 요즘것들 | API | 공개 JSON API. 마감은 상세 API에서 가져온다 |
-| `dacon` | 데이콘 | HTML + API | 목록 페이지의 Nuxt 데이터와 상세 API(참가 신청·제출 마감) |
+| `fruitsbasket` | 후르츠바스켓 | HTML | 목록과 새 항목의 상세 페이지. 신뢰도가 낮아 공식 원문 URL이나 독립 출처 2곳이 확인되기 전까지는 `hold`·`[미검증 후보]`로 두고 게이트 `pass`를 막는다 |
+| `dacon` | 데이콘 | API + HTML | 목록 JSON API(`app.dacon.io`, 15건씩)와 비공식 연습 대회 목록 API, 실패 시 목록 페이지의 Nuxt 데이터. 상세 API로 참가 신청·제출 마감 확인 |
 | `devpost` | Devpost | API + HTML | 공개 JSON API, 온라인 해커톤만. 상세 페이지는 Cloudflare에 자주 막히며 우회하지 않는다 |
 | `kaggle` | Kaggle | API | 상금과 UTC 마감이 들어 있는 내부 목록 API. Getting Started와 Community 대회는 뺀다 |
 

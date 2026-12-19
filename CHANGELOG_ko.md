@@ -7,8 +7,10 @@
 ## 미배포
 
 - **추가**:
+  - **후르츠바스켓 수집기**(`fruitsbasket`, `fruitsbasket.kr/contest/`)와 저신뢰 출처 검증 게이트(`src/verify.rs`). 공식 공고 원문 URL이 특정되지 않거나 공식 홈페이지가 도메인 루트 수준(`/sec`, `/index.do` 등)이면 수집 때 `hold`·`[미검증 후보]`로 두고, 게이트 `pass`는 공식 원문 URL 또는 독립 출처 2곳 이상(`cross_verified`)이 확인되기 전까지 거절한다. 신뢰 출처가 같은 공모전을 수집하면 `hold → discovered`로 되돌린다.
   - **Windows 지원**(x64, `scripts/install.ps1`이 소스에서 빌드해 `bin\ach.exe`에 설치한다). `orca` 작업 환경은 공모전 세션과 메인 세션을 PowerShell(`pwsh.exe`가 있으면 그것, 없으면 `powershell.exe`)을 쓰는 Orca 터미널에 연다. 터미널에 입력하는 줄은 `Set-Location -LiteralPath <폴더>; if ($?) { $env:ACH_SESSION = …; $env:PATH = …; & <러너> … }`이고 낱말마다 작은따옴표로 감싼다. `orca` 스케줄러는 macOS와 같이 동작한다. `headless`는 콘솔 없는 프로세스 그룹에서 세션을 돌리고, `ach peek`과 종료는 그 프로세스의 생성 시각과 `taskkill /T`를 쓴다. `terminal`(`ach chat`)은 러너가 끝날 때까지 기다렸다가 그 종료 코드로 끝난다. 메모리 예산과 압박은 `GlobalMemoryStatusEx`에서 읽는다(메모리 사용률 85% 이상 `warning`, 95% 이상 `critical`). Windows에는 `launchd`, `cron`, `tmux`가 없고, `ach schedule install --scheduler cron`은 거절한다.
 - **수정**:
+  - **데이콘 수집기**: 목록 데이터를 페이지의 `window.__NUXT__` 대신 목록 JSON API(`app.dacon.io/api/v1/competition/list`, 15건씩)와 연습 대회 목록 API(`newapi.dacon.io/competition/list?is_official=0`)에서 먼저 읽고, 실패할 때만 `window.__NUXT__`로 물러난다. Nuxt 데이터 해석은 공백·`void 0`·평문 JSON `window.__NUXT__`까지 받는다. 2026-12-12 이후 `/competitions` 첫 페이지가 마감된 공식 대회 15건으로만 채워져 수집이 `데이콘 목록이 비었다`로 멈추던 것을 고쳤다.
   - omp 확장이 클론의 `bin/`을 어느 OS에서나 `:`로 `PATH`에 붙여 Windows에서 `PATH`가 깨졌다. 플랫폼 구분자를 쓰고 `ach.exe`를 찾는다.
   - 줄 끝이 CRLF인 에이전트 파일(`core.autocrlf`를 켠 Windows 클론)을 frontmatter가 없다고 거절했다.
   - 러너·작업 환경이 있는지 보는 `which`가 플랫폼 구분자로 `PATH`를 나누고 Windows에서는 `<이름>.exe`를 찾는다. 세션 `PATH`도 Windows에서는 `;`로 잇는다. 에이전트에게 보이거나 `PATH`·Orca automation 프롬프트에 들어가는 정규 경로에서 Windows의 `\\?\` 접두사를 뗀다.
