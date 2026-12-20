@@ -651,3 +651,21 @@ ContestGate가 쓰고 `ach gate`가 읽는다.
 - 공모전 세션은 `ach submit` 뒤 `ach clean <id>`를 실행한다. 본선·발표처럼 같은 폴더로 할 일이 남았으면 `ach transition <id> running`으로 돌아가고 정리하지 않는다.
 - 정기 실행은 끝에 `ach clean --all`을 돌린다.
 - 메인 세션은 정리 결과(지운 폴더, 막힌 이유)를 사용자에게 알린다.
+
+## 17. 후보 단계 추적(`ach pipeline`)
+
+후보 하나가 수집 → 검증 → 중복 확인 → 제작 → 제출 기록 중 어디까지 갔는지 한 번에 본다. 읽기만 한다: 레지스트리·제출 기록부를 쓰지 않고, 새 필드도 두지 않는다. 단계는 항목이 이미 가진 `state`, `history`, `gate`, `scores`, `approvals`, `submissions`와 제출 기록부(13절), 선택 파일인 Notion 트래커 스냅샷에서 계산한다. 제출 기록 단계는 이미 기록된 제출의 상태와 증빙만 보여 주고, 제출 동작과는 이어지지 않는다. 명령 설명과 예시는 `docs/pipeline.md`.
+
+| 단계 | 이름 | 계산 근거 |
+|---|---|---|
+| `collect` | 수집 | 출처, `discovered_at`, 목록 마감. 항상 `done` |
+| `verify` | 검증 | `discovered`면 게이트 대기(마감 지남 표시), `gate`의 판정·마감(지남 여부)·`eligibility.ai_policy`·자격 제한(학생 한정, 팀 필수, 지역, 참가비, 오프라인 필수). `hold`는 대기, `rejected`는 멈춤(최근 이력 note 또는 `gate.reasons` 첫 줄) |
+| `dedupe` | 중복 확인 | 제출 기록부 `matches`(URL 키 또는 같은 회차의 비슷한 제목, 자기 id는 뺀다)와 Notion 스냅샷 행(같은 규칙). 일치가 있으면 `conflict`. `duplicate` 상태는 멈춤. 제출을 마친 항목에는 Notion 일치를 세지 않는다(자기 기록이므로) |
+| `produce` | 제작 | `routed`(실행 대기), `running`(진행), `plan_review`(계획 검수 대기), `awaiting_approval` 이후 완료. 최근 점수 `단계 총점/목표`와 `repo`를 붙인다 |
+| `submit` | 제출 기록 | `awaiting_approval`이면 제출 승인 여부, `submitted`·`closed`면 마지막 `submissions`의 시각·방법·증빙 유무와 기록부에 이 id가 있는지, `closed` note |
+
+단계 상태: `done`(완료), `waiting`(대기: 다음 움직임이 누군가의 일), `active`(진행: 공모전 세션이 일하는 중), `stopped`(멈춤), `conflict`(중복 의심), `pending`(아직). 행의 현재 단계는 멈춘 단계가 있으면 그 단계, 없고 제작 전에 중복 의심이 있으면 `dedupe`, 아니면 `pending`이 아닌 마지막 단계다. `skipped`는 넘긴 단계에서 멈춘다: 게이트 전·`hold`·`rejected`에서는 `verify`, `gate_pass`~`plan_review`에서는 `produce`, `awaiting_approval`에서는 `submit`.
+
+Notion 트래커 스냅샷: `data/notion-tracker.json`(git 제외). 하네스는 Notion에 접속하지 않는다. Notion 커넥터가 있는 에이전트(메인 세션 등)가 「공모전 현황 트래커」 페이지를 읽어 공모전마다 한 행을 쓴다. 형식은 `{"exported_at": "<ISO 8601>", "source": "<출처 설명>", "items": [{"title", "url"?, "status"?, "date"?}]}` 또는 `items` 배열만이다. `title`이 빈 행이 있으면 파일 전체를 거절한다. 파일이 없으면 기록부만 대조하고 출력에 그렇게 적는다. 개인정보(이름, 연락처, 접수 번호)는 스냅샷에 넣지 않는다.
+
+`ach pipeline --json`: `{summary: {total, by_stage: {<단계>: {<상태>: n}}}, notion: {items, exported_at} | null, rows: [{id, title, state, source, deadline, stage, status, stages: [{stage, status, detail}]}]}`. `--id`면 `{row, history: [{at, stage, from, to, by, note}]}`. 기본은 끝난 상태(`closed`, `rejected`, `skipped`, `duplicate`)를 빼고 `--all`로 넣는다. `--stage`·`--status`로 거른다(`--status conflict`는 멈춘 행이라도 중복 의심 단계가 있으면 낸다). 행은 마감 순. 종료 코드는 0, `--id`가 없는 id이거나 `--notion`으로 준 파일이 없거나 형식이 틀리면 1.
