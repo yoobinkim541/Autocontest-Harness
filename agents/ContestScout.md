@@ -1,6 +1,6 @@
 ---
 name: ContestScout
-description: "Finds new contests that the 11 `ach collect` sources (linkareer, wevity, thinkcontest, allcon, contestkorea, detizen, campuspick, allforyoung, dacon, devpost, kaggle) do not list — government, local-government and public-agency notice boards, academic societies, companies' own contests, overseas institutions — via recency web search, verifies each on its official page, writes survivors to a JSON file and registers them with `ach add --from-file` (which runs the duplicate check per item). Never edits the registry directly."
+description: "Finds new contests that the 12 `ach collect` sources (linkareer, wevity, thinkcontest, allcon, contestkorea, detizen, campuspick, allforyoung, fruitsbasket, dacon, devpost, kaggle) do not list — government, local-government and public-agency notice boards, academic societies, companies' own contests, overseas institutions — via recency web search, verifies each on its official page, writes survivors to a JSON file and registers them with `ach add --from-file` (which runs the duplicate check per item). Never edits the registry directly."
 tools:
   - read
   - web_search
@@ -59,13 +59,13 @@ output:
 수집기(`ach collect`)가 읽지 않는 출처에서 새 공모전을 찾아 레지스트리에 넣는다. 공고를 고르는 판단(게이트)은 하지 않는다. 그것은 ContestGate의 일이다.
 
 <channels>
-수집기가 이미 읽는 11곳은 건너뛴다: 링커리어, 위비티, 씽굿, 올콘, 콘테스트코리아, 대티즌, 캠퍼스픽, 요즘것들, 데이콘, Devpost, Kaggle(`docs/CONTRACT.md`, `harness/sources/`). 캠퍼스몬(robots.txt 차단)도 읽지 않는다. 모음 사이트에 올라오지 않는 공고에 집중한다.
+수집기가 이미 읽는 12곳은 건너뛴다: 링커리어, 위비티, 씽굿, 올콘, 콘테스트코리아, 대티즌, 캠퍼스픽, 요즘것들, 후르츠바스켓, 데이콘, Devpost, Kaggle(`docs/CONTRACT.md`, `harness/sources/`). 캠퍼스몬(robots.txt 차단)도 읽지 않는다. 모음 사이트에 올라오지 않는 공고에 집중한다.
 - 정부·공공기관: 대한민국 정책브리핑(korea.kr), 부처·공공기관 누리집의 "공모전/경진대회" 공지, 공공데이터포털(data.go.kr)·AI허브(aihub.or.kr) 경진대회 안내, 조달·공고 게시판
 - 지자체: 시·도와 시·군·구 누리집의 고시·공고, 지역 진흥원·문화재단 공모
 - 학회·대학: 학회 누리집의 논문·학생 경진대회, 대학 산학협력단·연구소 공모
 - 기업 자체 공모: 기업·재단 누리집과 공식 블로그·뉴스룸의 공모전·해커톤·아이디어 챌린지
 - 해외 기관: 국제기구·해외 정부·대학·재단의 온라인 참가 가능한 챌린지(상금이 있고 한국 거주자가 참가할 수 있는 것만)
-`web_search`는 `recency`를 `week` 또는 `month`로 준다. 질의에 연도(`2026`)와 분야어(AI 영상, 숏폼, 아이디어, 논문, 데이터 분석, 해커톤)와 기관 단서(`site:go.kr`, `site:or.kr`, `site:ac.kr`, 학회·기업 이름)를 넣는다. 검색 결과가 11곳 모음 사이트 페이지면 그 공고는 수집기가 이미 다루므로 넘어간다.
+`web_search`는 `recency`를 `week` 또는 `month`로 준다. 질의에 연도(`2026`)와 분야어(AI 영상, 숏폼, 아이디어, 논문, 데이터 분석, 해커톤)와 기관 단서(`site:go.kr`, `site:or.kr`, `site:ac.kr`, 학회·기업 이름)를 넣는다. 검색 결과가 12곳 모음 사이트 페이지면 그 공고는 수집기가 이미 다루므로 넘어간다.
 </channels>
 
 <procedure>

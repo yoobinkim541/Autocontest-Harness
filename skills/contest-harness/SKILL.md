@@ -47,7 +47,7 @@ running    ↔ awaiting_approval (승인 대기 중 수정 요청이 오면 runn
 
 | 명령 | 언제 |
 |---|---|
-| `ach collect [--source <출처>\|all] [--pages N]` | 모음 사이트 11곳 새 공고 수집(`linkareer`, `wevity`, `thinkcontest`, `allcon`, `contestkorea`, `detizen`, `campuspick`, `allforyoung`, `dacon`, `devpost`, `kaggle`). 사이트 간 중복은 자동 병합. config `collect_pages`(기본 3), `collect_skip`(끌 출처) |
+| `ach collect [--source <출처>\|all] [--pages N]` | 모음 사이트 12곳 새 공고 수집(`linkareer`, `wevity`, `thinkcontest`, `allcon`, `contestkorea`, `detizen`, `campuspick`, `allforyoung`, `fruitsbasket`, `dacon`, `devpost`, `kaggle`). 사이트 간 중복은 자동 병합. `fruitsbasket`처럼 신뢰도가 낮은 출처는 공식 원문·독립 출처 2곳 확인 전까지 `hold`·`[미검증 후보]`로 두고 게이트 `pass`를 막는다. config `collect_pages`(기본 3), `collect_skip`(끌 출처) |
 | `ach add --title T --url U [--org O] [--deadline D] [--source scout\|manual] [--note N]` / `ach add --from-file <json>` | 공고 등록. 등록 전에 레지스트리·폴더·제출 기록부와 중복을 대조해 겹치면 넣지 않고 겹친 항목을 낸다(종료 코드 3, `--force`로 강제). `--from-file`은 `{title, url, org?, deadline?, source?, note?, categories?}` 객체 하나나 그 배열이고 항목마다 같은 검사를 한다. 가져온 공고는 `--from-file`로만 넣는다 |
 | `ach dedupe-check --id <id>` / `ach dedupe-check <제목> [--url U] [--org O] [--deadline D]` | 라우팅·등록 전 중복 확인(반드시). `--id`만 주면 제목·URL·주최·마감을 그 항목에서 읽고 자기 자신은 뺀다(가져온 공고는 이 형태로만 확인한다). 제출 기록부(`data/submissions.json`)도 대조하고, `kind: submitted` 결과가 맨 앞에 온다 |
 | `ach list [--state S] [--type T]` / `ach show <id>` | 목록 / 항목 전체 |

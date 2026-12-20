@@ -19,7 +19,7 @@ The harness automates these steps: collecting, deduplicating, gating, sizing, sc
 
 ## Features
 
-- Collectors for 11 listing sites, with dedupe across sites. The first run on 2026-10-15 saw 375 listings, merged 75 cross-site duplicates automatically, and added 246 new contests.
+- Collectors for 12 listing sites, with dedupe across sites. The first run on 2026-10-15 saw 375 listings, merged 75 cross-site duplicates automatically, and added 246 new contests. Low-trust Fruitsbasket listings stay `[미검증 후보]` (held) until an official notice or two independent sources confirm them.
 - A web-search agent (`ContestScout`) that looks for contests the aggregators do not list: government and public-agency sites, academic societies, corporate contests, and overseas organizations.
 - An agent gate (`ContestGate`) that reads the official notice. It records the eligibility, deliverables, scoring criteria, submission method, type, level, and priority in a structured `gate.json`.
 - Five execution levels. Each level sets the agent team for a contest, from a single session up to a reviewed, production-grade build.

@@ -42,7 +42,7 @@ pub const IN_PROGRESS: &[&str] = &["running", "plan_review"];
 pub fn allowed(from: &str) -> &'static [&'static str] {
     match from {
         "discovered" => &["gate_pass", "rejected", "hold", "skipped", "duplicate"],
-        "hold" => &["gate_pass", "rejected", "skipped", "duplicate"],
+        "hold" => &["discovered", "gate_pass", "rejected", "skipped", "duplicate"],
         "rejected" => &["hold", "skipped"],
         "gate_pass" => &["routed", "hold", "rejected", "skipped", "duplicate"],
         "routed" => &["running", "skipped"],
@@ -508,6 +508,31 @@ pub fn apply_gate(entry: &mut Entry, mut gate: Value, by: &str) -> Result<()> {
         bail!("gate.official_url은 http:// 또는 https:// 주소여야 한다: {official}");
     }
     let official = official.map(str::to_string);
+    if target == "gate_pass" {
+        let cross: Vec<String> = record
+            .get("cross_verified")
+            .and_then(Value::as_array)
+            .map(|list| list.iter().filter_map(Value::as_str).map(str::to_string).collect())
+            .unwrap_or_default();
+        let mut urls: Vec<&str> = vec![entry.url.as_str()];
+        urls.extend(entry.alt_urls.iter().map(String::as_str));
+        urls.extend(cross.iter().map(String::as_str));
+        let problems = {
+            let specific = official.as_deref().or_else(|| {
+                entry.alt_urls.iter().find(|url| crate::verify::is_specific_notice(url.as_str())).map(String::as_str)
+            });
+            crate::verify::gate_block(&entry.source, specific, &urls)
+        };
+        if !problems.is_empty() {
+            bail!(
+                "{}: 신뢰도가 낮은 출처({})는 공식 공고 원문 URL 또는 독립 출처 2곳 이상 교차 확인 전에는 게이트를 통과시킬 수 없다({}). official_url에 공식 공고 원문을 적거나 cross_verified에 독립 출처 URL 2곳을 넣고, 확인 전에는 decision을 hold로 두고 reasons에 \"{}\"를 적는다",
+                entry.id,
+                entry.source,
+                problems.join(", "),
+                crate::verify::UNVERIFIED
+            );
+        }
+    }
     if let Some(title) = title {
         entry.title = title;
     }

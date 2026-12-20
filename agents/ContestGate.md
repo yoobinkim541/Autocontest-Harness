@@ -100,7 +100,7 @@ output:
 9. 판정:
    - `fail`: 지역·소속 한정, 팀 필수, 참가비, 현장 촬영·오프라인 필수, 생성형 AI 금지, 본인 경험 서술이 필수인데 대신 쓸 수 없음, 마감 경과, 이미 제출함.
    - `hold`: 공식 원문·핵심 첨부를 읽지 못함, 자격이 해석에 따라 갈림, 참가자 답이 있어야 결정됨(`questions`가 비어 있지 않으면 대개 `hold`).
-   - `pass`: 그 밖의 경우.
+   - `pass`: 그 밖의 경우. 단, `source`가 `fruitsbasket`인 항목은 `official_url`이 특정 공고 페이지여야 한다. 공식 홈페이지가 도메인 루트 수준(예: `https://www.samsung.com/sec`, `https://www.kisa.or.kr`)이거나 없고, 독립 출처 2곳 이상의 특정 URL(`cross_verified`)도 없으면 `pass` 대신 `hold`로 두고 `reasons`에 `[미검증 후보]`를 적는다. `ach gate`가 이런 `pass`를 거절한다.
 10. 쓰기: `write`로 gate.json을 쓴다. 라우팅 전이면 `<work>/gate.json`, 이미 라우팅된 항목이면 `<folder>/.harness/gate.json`. 중복 메모(`<work>/note.txt`)와 내려받기 설정(`<work>/curl-<n>.cfg`) 밖의 다른 파일은 쓰지 않는다.
 11. 기록: `ach gate <id> --file <위 경로> --json`. 실패하면 오류 문장을 읽고 형식을 고쳐 다시 실행한다. 결과 상태를 `cli_result`에 적는다.
 </procedure>

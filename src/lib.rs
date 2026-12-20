@@ -26,4 +26,5 @@ pub mod schedule;
 pub mod sources;
 pub mod store;
 pub mod text;
+pub mod verify;
 pub mod workspaces;

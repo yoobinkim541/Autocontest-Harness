@@ -91,7 +91,8 @@ Each source is one module under `src/sources/`.
 | `detizen` | Detizen (대티즌) | API | Supabase REST with the site's public publishable key |
 | `campuspick` | Campuspick (캠퍼스픽) | API + HTML | Internal list API, detail `__INITIAL_STATE__` for new items |
 | `allforyoung` | Allforyoung (요즘것들) | API | Public JSON API. Deadline comes from the detail API |
-| `dacon` | DACON (데이콘) | HTML + API | Nuxt data on the list page, detail API for registration and submission deadlines |
+| `fruitsbasket` | Fruitsbasket (후르츠바스켓) | HTML | List and detail pages for new items. Low trust: held as `[미검증 후보]` and refused a gate `pass` until an official notice URL or two independent sources confirm it |
+| `dacon` | DACON (데이콘) | API + HTML | List JSON APIs (`app.dacon.io`, 15 per page, plus the open practice list), falling back to the Nuxt data on the list page; detail API for registration and submission deadlines |
 | `devpost` | Devpost | API + HTML | Public JSON API, online hackathons only. Detail pages are often blocked by Cloudflare and are not bypassed |
 | `kaggle` | Kaggle | API | Internal list API with prize and UTC deadline. Excludes Getting Started and Community competitions |
 
